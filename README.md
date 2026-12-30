@@ -9,12 +9,6 @@ A standalone deterministic delta-debugging CLI (`bug-bonsai`) and **Model Contex
 
 ### What It Looks Like
 
-```text
-Input:   webhook.json      92 lines   |  2,281 B  |  ~571 tok
-Output:  {"orders": [{"tax": -0.02}]}  1 line  |  28 B  |  ~7 tok
-Result:  98.8% smaller · 17 runs · 1.38s · 0 LLM calls
-```
-
 | Input | Before → After | Reduction | Time |
 | :--- | ---: | ---: | ---: |
 | Truncated MCP JSON (`Note:` header) | 22,317 → **30 B** *(5,580 → 8 tok)* | **99.9%** | 2.44s |
