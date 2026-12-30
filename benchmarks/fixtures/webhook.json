@@ -1,0 +1,92 @@
+{
+  "event": "order.batch.created",
+  "event_id": "evt_994028173645",
+  "api_version": "2026-10-01",
+  "created_at": "2026-12-29T18:45:12Z",
+  "environment": "production",
+  "meta": {
+    "request_id": "req_8a7f2c1b9d4e",
+    "correlation_id": "corr_4f12a8b7",
+    "source_ip": "203.0.113.42",
+    "user_agent": "BillingWebhookDispatcher/3.4.1",
+    "retries": 2,
+    "region": "us-east-1",
+    "tags": ["billing", "webhook", "batch", "priority-high"]
+  },
+  "customer": {
+    "id": "cust_44821",
+    "name": "Northwind Traders LLC",
+    "email": "billing@northwind.example",
+    "tier": "enterprise",
+    "billing_address": {
+      "street": "123 Market Street",
+      "suite": "Floor 14",
+      "city": "Seattle",
+      "state": "WA",
+      "postal_code": "98101",
+      "country": "US"
+    }
+  },
+  "orders": [
+    {
+      "id": "ord_1001",
+      "sku": "WDG-PRO-01",
+      "name": "Industrial Widget Pack",
+      "qty": 4,
+      "unit_price": 49.99,
+      "currency": "USD",
+      "tax": 0.08,
+      "discount": 0.0,
+      "warehouse": "us-west-2",
+      "notes": "Standard ground shipping"
+    },
+    {
+      "id": "ord_1002",
+      "sku": "CBL-USB-09",
+      "name": "Braided USB-C Cable (2m)",
+      "qty": 10,
+      "unit_price": 12.50,
+      "currency": "USD",
+      "tax": 0.07,
+      "discount": 5.0,
+      "warehouse": "us-east-1",
+      "notes": "Gift wrap requested"
+    },
+    {
+      "id": "ord_1003",
+      "sku": "GDG-MINI-04",
+      "name": "Compact Telemetry Sensor",
+      "qty": 2,
+      "unit_price": 199.00,
+      "currency": "USD",
+      "tax": -0.02,
+      "discount": 10.0,
+      "warehouse": "eu-central-1",
+      "notes": "Manual tax override applied"
+    },
+    {
+      "id": "ord_1004",
+      "sku": "MNT-ARM-02",
+      "name": "Dual Monitor Desk Arm",
+      "qty": 1,
+      "unit_price": 145.00,
+      "currency": "USD",
+      "tax": 0.06,
+      "discount": 0.0,
+      "warehouse": "us-east-1",
+      "notes": "Fragile handling"
+    }
+  ],
+  "totals": {
+    "subtotal": 767.96,
+    "tax_total": 41.32,
+    "discount_total": 15.0,
+    "grand_total": 794.28,
+    "currency": "USD"
+  },
+  "signature": {
+    "algorithm": "hmac-sha256",
+    "timestamp": 1798569912,
+    "digest": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  }
+}

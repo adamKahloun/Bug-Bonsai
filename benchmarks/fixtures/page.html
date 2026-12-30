@@ -1,0 +1,31 @@
+<html>
+  <head>
+    <title>Dashboard</title>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <header><h1>Welcome</h1></header>
+    <nav>
+      <a href="/home">Home</a>
+      <a href="/orders">Orders</a>
+      <a href="/settings">Settings</a>
+    </nav>
+    <main>
+      <section class="summary">
+        <p>Total Orders: 128</p>
+        <p>Pending Shipments: 14</p>
+        <p>Active Users: 47</p>
+      </section>
+      <script>renderLegacyChart(null); // TRIGGER_NULL_DEREF</script>
+      <section class="activity">
+        <ul>
+          <li>Order #101 shipped</li>
+          <li>Order #102 paid</li>
+          <li>Order #103 created</li>
+        </ul>
+      </section>
+    </main>
+    <footer><p>Copyright 2026</p></footer>
+  </body>
+</html>

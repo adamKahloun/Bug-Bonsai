@@ -1,0 +1,40 @@
+2026-12-29T10:00:01Z INFO  service=api req=001 GET /health 200 1ms
+2026-12-29T10:00:02Z INFO  service=api req=002 GET /users/42 200 14ms
+2026-12-29T10:00:03Z DEBUG service=db  pool=primary active=3 idle=7
+2026-12-29T10:00:04Z INFO  service=api req=003 POST /orders 201 38ms
+2026-12-29T10:00:05Z INFO  service=auth req=004 token verified user=alice
+2026-12-29T10:00:06Z WARN  service=cache key=session:99 miss
+2026-12-29T10:00:07Z INFO  service=api req=005 GET /catalog 200 22ms
+2026-12-29T10:00:08Z DEBUG service=worker job=email_digest queued=12
+2026-12-29T10:00:09Z INFO  service=api req=006 GET /health 200 1ms
+2026-12-29T10:00:10Z INFO  service=db  query=select_orders duration=9ms
+2026-12-29T10:00:11Z INFO  service=api req=007 PUT /profile 200 19ms
+2026-12-29T10:00:12Z DEBUG service=cache hit_ratio=0.91
+2026-12-29T10:00:13Z WARN  service=api req=008 slow response 812ms
+2026-12-29T10:00:14Z INFO  service=worker job=thumbnail_resize status=ok
+2026-12-29T10:00:15Z INFO  service=api req=009 GET /health 200 1ms
+2026-12-29T10:00:16Z INFO  service=auth req=010 token refreshed user=bob
+2026-12-29T10:00:17Z DEBUG service=db  pool=primary active=5 idle=5
+2026-12-29T10:00:18Z INFO  service=api req=011 DELETE /cart/item/7 204 8ms
+2026-12-29T10:00:19Z INFO  service=worker job=metrics_flush rows=402
+2026-12-29T10:00:20Z INFO  service=api req=012 GET /search?q=shoes 200 44ms
+2026-12-29T10:00:21Z WARN  service=billing retry=1 invoice=inv_4402
+2026-12-29T10:00:22Z INFO  service=billing invoice=inv_4402 paid
+2026-12-29T10:00:23Z INFO  service=api req=013 GET /health 200 1ms
+2026-12-29T10:00:24Z DEBUG service=cache evictions=2
+2026-12-29T10:00:25Z INFO  service=api req=014 POST /webhooks/stripe 200 17ms
+2026-12-29T10:00:26Z ERROR service=worker OutOfMemoryError: heap exhausted during batch export
+2026-12-29T10:00:27Z INFO  service=api req=015 GET /health 200 1ms
+2026-12-29T10:00:28Z DEBUG service=db  pool=replica lag=4ms
+2026-12-29T10:00:29Z INFO  service=api req=016 GET /notifications 200 11ms
+2026-12-29T10:00:30Z INFO  service=worker job=cleanup deleted=18
+2026-12-29T10:00:31Z WARN  service=auth req=017 expired token user=charlie
+2026-12-29T10:00:32Z INFO  service=api req=018 GET /orders/901 200 15ms
+2026-12-29T10:00:33Z DEBUG service=cache key=flags:global hit
+2026-12-29T10:00:34Z INFO  service=api req=019 GET /health 200 1ms
+2026-12-29T10:00:35Z INFO  service=worker job=audit_sync status=ok
+2026-12-29T10:00:36Z INFO  service=api req=020 GET /settings 200 12ms
+2026-12-29T10:00:37Z DEBUG service=db  query=update_session duration=3ms
+2026-12-29T10:00:38Z INFO  service=api req=021 POST /feedback 202 25ms
+2026-12-29T10:00:39Z INFO  service=api req=022 GET /health 200 1ms
+2026-12-29T10:00:40Z INFO  service=worker job=report_gen status=ok
