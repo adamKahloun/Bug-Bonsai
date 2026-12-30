@@ -135,6 +135,33 @@ def _dump_json(data: Any) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
+def _parse_json_with_preamble(content: str) -> tuple[Any, bool]:
+    """Parse JSON directly, or after a leading non-JSON preamble (e.g. MCP tool notes).
+
+    Returns ``(parsed_value, had_preamble)``. Only accepts embedded JSON objects
+    or arrays on a line boundary so plain-text logs with stray brackets still
+    fall back cleanly.
+    """
+    try:
+        return json.loads(content), False
+    except json.JSONDecodeError as orig_exc:
+        offset = 0
+        lines = content.splitlines(keepends=True)
+        for line in lines:
+            stripped = line.lstrip()
+            if stripped.startswith(("{", "[")):
+                candidate = content[offset + (len(line) - len(stripped)):]
+                try:
+                    parsed = json.loads(candidate)
+                except json.JSONDecodeError:
+                    pass
+                else:
+                    if isinstance(parsed, (dict, list)):
+                        return parsed, True
+            offset += len(line)
+        raise ValueError(f"Input is not valid JSON: {orig_exc}") from orig_exc
+
+
 def shrink_json(
     content: str,
     oracle: Any,
@@ -143,18 +170,48 @@ def shrink_json(
 ) -> ShrinkResult:
     """Run HDD over a JSON string using an ``Oracle`` or ``CallableOracle``.
 
+    If ``content`` starts with a non-JSON preamble (such as a tool truncation
+    notice) followed by a JSON object/array, HDD is used when the stripped JSON
+    alone still reproduces ``Outcome.FAIL``.
+
     Gracefully returns the smallest failing candidate seen if ``MaxRunsExceeded``
     is raised mid-run.
     """
-    try:
-        parsed = json.loads(content)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"Input is not valid JSON: {exc}") from exc
+    parsed, had_preamble = _parse_json_with_preamble(content)
 
-    best = content
+    start_time = time.perf_counter()
+    if had_preamble:
+        stripped_text = _dump_json(parsed)
+        try:
+            if oracle.test(stripped_text) is not Outcome.FAIL:
+                raise ValueError("Input has a non-JSON preamble required to reproduce the failure.")
+        except MaxRunsExceeded as exc:
+            elapsed = time.perf_counter() - start_time
+            stats = compute_stats(
+                content,
+                content,
+                test_runs=getattr(oracle, "test_runs", 0),
+                cache_hits=getattr(oracle, "cache_hits", 0),
+                unresolved_runs=getattr(oracle, "unresolved_runs", 0),
+                elapsed_sec=elapsed,
+            )
+            matched_error = getattr(oracle, "signature", None) or getattr(oracle, "last_output", "").strip()
+            return ShrinkResult(
+                original_input=content,
+                minimized_input=content,
+                strategy="hdd_json",
+                mode=mode,
+                matched_error=matched_error,
+                stats=stats,
+                stopped_early=True,
+                stop_reason=str(exc),
+            )
+        best = stripped_text
+    else:
+        best = content
+
     stopped_early = False
     stop_reason: str | None = None
-    start_time = time.perf_counter()
 
     def _on_progress(candidate: Any) -> None:
         nonlocal best

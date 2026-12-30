@@ -73,4 +73,4 @@ def token_savings(since_days: int | None = None) -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    mcp.run()
+    mcp.run(show_banner=False)

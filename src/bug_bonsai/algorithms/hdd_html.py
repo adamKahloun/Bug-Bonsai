@@ -192,54 +192,10 @@ def _shrink_node_list(
         changed = True
     current = [nodes[i] for i in kept_indices]
 
-    # Hoist unnecessary wrapper elements (replace <wrapper><child/></wrapper> with <child/>).
-    # Never hoist raw-text tags like <script>/<style>, since bare text loses execution semantics.
-    pos = 0
-    while pos < len(current):
-        node = current[pos]
-        if isinstance(node, _Element) and node.children and node.tag not in RAW_TEXT_TAGS:
-            hoisted = current[:pos] + node.children + current[pos + 1 :]
-            candidate_str = _serialize_doc(rebuild(hoisted))
-            if test(candidate_str) is Outcome.FAIL:
-                current = hoisted
-                changed = True
-                notify(candidate_str)
-                # Re-examine the newly hoisted child at the same index.
-                continue
-        pos += 1
-
-    # Prune attributes and recurse into children of each surviving element.
+    # Recurse into children BEFORE hoisting so large wrapper subtrees are pruned
+    # via W_ProbDD instead of flattened into huge sibling lists.
     for pos, node in enumerate(current):
-        if not isinstance(node, _Element):
-            continue
-
-        if node.attrs:
-            attrs = list(node.attrs)
-            attr_indices = list(range(len(attrs)))
-            attr_weights = [float(len(_format_attrs([a]))) for a in attrs]
-
-            def _build_attr_doc(kept_a: list[int], _pos: int = pos, _node: _Element = node) -> list[_Node]:
-                updated_node = _Element(
-                    tag=_node.tag,
-                    attrs=[attrs[i] for i in kept_a],
-                    children=_node.children,
-                    self_closing=_node.self_closing,
-                )
-                updated_list = list(current)
-                updated_list[_pos] = updated_node
-                return rebuild(updated_list)
-
-            kept_a = probdd(
-                attr_indices,
-                lambda ka, _b=_build_attr_doc: test(_serialize_doc(_b(ka))),
-                weights=attr_weights,
-                on_progress=lambda ka, _b=_build_attr_doc: notify(_serialize_doc(_b(ka))),
-            )
-            if len(kept_a) < len(attr_indices):
-                node.attrs = [attrs[i] for i in kept_a]
-                changed = True
-
-        if node.children:
+        if isinstance(node, _Element) and node.children:
             def _child_rebuild(
                 new_children: list[_Node],
                 _pos: int = pos,
@@ -264,6 +220,52 @@ def _shrink_node_list(
             if child_changed:
                 node.children = new_children
                 changed = True
+
+    # Hoist unnecessary wrapper elements (replace <wrapper><child/></wrapper> with <child/>).
+    # Never hoist raw-text tags like <script>/<style>, since bare text loses execution semantics.
+    pos = 0
+    while pos < len(current):
+        node = current[pos]
+        if isinstance(node, _Element) and node.children and node.tag not in RAW_TEXT_TAGS:
+            hoisted = current[:pos] + node.children + current[pos + 1 :]
+            candidate_str = _serialize_doc(rebuild(hoisted))
+            if test(candidate_str) is Outcome.FAIL:
+                current = hoisted
+                changed = True
+                notify(candidate_str)
+                # Re-examine the newly hoisted child at the same index.
+                continue
+        pos += 1
+
+    # Prune attributes on surviving elements after pruning & hoisting.
+    for pos, node in enumerate(current):
+        if not isinstance(node, _Element) or not node.attrs:
+            continue
+
+        attrs = list(node.attrs)
+        attr_indices = list(range(len(attrs)))
+        attr_weights = [float(len(_format_attrs([a]))) for a in attrs]
+
+        def _build_attr_doc(kept_a: list[int], _pos: int = pos, _node: _Element = node) -> list[_Node]:
+            updated_node = _Element(
+                tag=_node.tag,
+                attrs=[attrs[i] for i in kept_a],
+                children=_node.children,
+                self_closing=_node.self_closing,
+            )
+            updated_list = list(current)
+            updated_list[_pos] = updated_node
+            return rebuild(updated_list)
+
+        kept_a = probdd(
+            attr_indices,
+            lambda ka, _b=_build_attr_doc: test(_serialize_doc(_b(ka))),
+            weights=attr_weights,
+            on_progress=lambda ka, _b=_build_attr_doc: notify(_serialize_doc(_b(ka))),
+        )
+        if len(kept_a) < len(attr_indices):
+            node.attrs = [attrs[i] for i in kept_a]
+            changed = True
 
     return current, changed
 

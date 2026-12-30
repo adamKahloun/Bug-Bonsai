@@ -421,8 +421,27 @@ def _shrink_xml_children(
         changed = True
     kept_children = [children[i] for i in kept_indices]
 
-    # Hoist unnecessary wrapper elements.
+    # Sync parent's children list before recursing into surviving subtrees.
+    for c in list(parent):
+        parent.remove(c)
+    for c in kept_children:
+        parent.append(c)
+
+    # Recurse into surviving children BEFORE hoisting so large wrapper subtrees
+    # are pruned via W_ProbDD instead of flattened into huge sibling lists.
+    for pos, child in enumerate(kept_children):
+        if list(child):
+            if _shrink_xml_children(
+                child,
+                lambda updated, _pos=pos: _replace_child_copy(parent, _pos, updated, rebuild_parent),
+                test,
+                notify,
+            ):
+                changed = True
+
+    # Hoist unnecessary wrapper elements now that subtrees are already pruned.
     pos = 0
+    hoisted_any = False
     while pos < len(kept_children):
         child = kept_children[pos]
         subchildren = list(child)
@@ -437,17 +456,18 @@ def _shrink_xml_children(
             if test(candidate) is Outcome.FAIL:
                 kept_children = hoisted
                 changed = True
+                hoisted_any = True
                 notify(candidate)
                 continue
         pos += 1
 
-    # Sync parent's children list.
-    for c in list(parent):
-        parent.remove(c)
-    for c in kept_children:
-        parent.append(c)
+    if hoisted_any:
+        for c in list(parent):
+            parent.remove(c)
+        for c in kept_children:
+            parent.append(c)
 
-    # Prune attributes and recurse into surviving children.
+    # Prune attributes on the surviving children after pruning & hoisting.
     for pos, child in enumerate(kept_children):
         if _shrink_xml_attrs(
             child,
@@ -456,15 +476,6 @@ def _shrink_xml_children(
             notify,
         ):
             changed = True
-
-        if list(child):
-            if _shrink_xml_children(
-                child,
-                lambda updated, _pos=pos: _replace_child_copy(parent, _pos, updated, rebuild_parent),
-                test,
-                notify,
-            ):
-                changed = True
 
     return changed
 

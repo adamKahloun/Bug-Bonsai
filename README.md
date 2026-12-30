@@ -52,9 +52,37 @@ bug-bonsai --help
 pytest -v
 ```
 
-You should see the CLI help output and all **81 tests** passing.
+You should see the CLI help output and all **83 tests** passing.
 
 ## Usage
+
+### MCP Server (`prune_repro`, `token_savings`)
+
+Add `bug-bonsai` to your MCP client's config file using the **absolute path** to your virtual environment's Python executable:
+
+- **Antigravity:** `~/.gemini/config/mcp_config.json` (Windows: `C:\Users\<USERNAME>\.gemini\config\mcp_config.json`), or open it via **Settings → MCP Servers → Open MCP Config**
+- **Cursor:** `~/.cursor/mcp.json` (or `.cursor/mcp.json` inside a project)
+- **Claude Desktop:** `%APPDATA%\Claude\claude_desktop_config.json` (Windows) / `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
+
+```json
+{
+  "mcpServers": {
+    "bug-bonsai": {
+      "command": "D:\\Projects\\bug-bonsai\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "bug_bonsai.server"]
+    }
+  }
+}
+```
+
+Restart or reload your MCP servers after saving, and confirm both **`prune_repro`** and **`token_savings`** appear.
+
+On macOS / Linux, point `command` to `/path/to/bug-bonsai/.venv/bin/python`.
+
+Recommended rule for `AGENTS.md` / `.cursorrules`:
+> When a failure involves a large input, fixture, or script file, call `prune_repro` with the file path and reproducing command instead of reading the entire file into context. Always double-check `metadata.code_file_warning` results against the untouched original file.
+
+You can also ask your AI agent *"How many tokens has bug-bonsai saved me?"* — it can call the read-only **`token_savings(since_days=...)`** MCP tool to report cumulative estimated tokens, bytes, and lines saved (4 chars/token) plus a breakdown by strategy.
 
 ### CLI (`bug-bonsai`)
 
@@ -134,28 +162,6 @@ Environment variables:
 - `BUG_BONSAI_STATS_PATH` — override the ledger file path
 - `BUG_BONSAI_NO_STATS=1` — disable tracking completely
 
-### MCP Server (`prune_repro`, `token_savings`)
-
-Add `bug-bonsai` to your MCP client configuration using the **absolute path** to your virtual environment's Python executable:
-
-```json
-{
-  "mcpServers": {
-    "bug-bonsai": {
-      "command": "D:\\Projects\\bug-bonsai\\.venv\\Scripts\\python.exe",
-      "args": ["-m", "bug_bonsai.server"]
-    }
-  }
-}
-```
-
-On macOS / Linux, point `command` to `/path/to/bug-bonsai/.venv/bin/python`.
-
-Recommended rule for `AGENTS.md` / `.cursorrules`:
-> When a failure involves a large input, fixture, or script file, call `prune_repro` with the file path and reproducing command instead of reading the entire file into context. Always double-check `metadata.code_file_warning` results against the untouched original file.
-
-You can also ask your AI agent *"How many tokens has bug-bonsai saved me?"* — it can call the read-only **`token_savings(since_days=...)`** MCP tool to report cumulative estimated tokens, bytes, and lines saved (4 chars/token) plus a breakdown by strategy.
-
 ## Supported Extensions (Auto-Selection)
 
 | Extensions | Strategy / Mode | Notes |
@@ -179,20 +185,6 @@ If a specialized parser fails (e.g., malformed JSON or Python `SyntaxError`), `r
 - **Traceback pinning for Python:** When `signature` is omitted on a Python traceback, `extract_signature_spec()` pins both the **deepest frame's function name** and the **exception line** (using `(?=\s|$)` so `<module>` works and shifting line numbers don't break matching).
 - **Code-file warning (`CODE_STRATEGIES`):** Executable code strategies (`python_ast`, and any future code reducers added to `CODE_STRATEGIES`) emit `metadata.code_file_warning` reminding callers that deleting guards/setup can cause the same error on another path.
 
-## Algorithms & Research
-
-`bug-bonsai` combines classic and modern deterministic delta-debugging algorithms from software engineering research (with zero LLM calls during shrinking):
-
-- **Classic `ddmin`** (`src/bug_bonsai/algorithms/ddmin.py`) — Partitions a sequence into balanced chunks and iteratively tests subsets and complements to isolate a 1-minimal failing input.
-  - A. Zeller and R. Hildebrandt, *"Simplifying and Isolating Failure-Inducing Input,"* IEEE Transactions on Software Engineering (TSE), 2002. ([DOI: 10.1109/32.988498](https://doi.org/10.1109/32.988498))
-- **ProbDD & Weighted ProbDD (`W_ProbDD`)** (`src/bug_bonsai/algorithms/probdd.py`) — Replaces fixed chunking with a per-element probability model that picks deletion batches maximizing expected reduction. With element weights (`W_ProbDD`), larger nodes/lines are prioritized for greater byte/token reduction per oracle call.
-  - G. Wang, R. Shen, J. Chen, Y. Xiong, and L. Zhang, *"Probabilistic Delta Debugging,"* ESEC/FSE 2021. ([DOI: 10.1145/3468264.3468625](https://doi.org/10.1145/3468264.3468625))
-  - X. Zhou, Z. Xu, M. Zhang, Y. Tian, and C. Sun, *"WDD: Weighted Delta Debugging,"* ICSE 2025. ([arXiv:2411.19410](https://arxiv.org/abs/2411.19410))
-- **Hierarchical Delta Debugging (HDD)** (`hdd_json.py`, `hdd_html.py`, `formats.py`) — Walks structured trees (JSON/YAML/TOML, HTML/DOM, XML/SVG, CSV/TSV) level by level so candidates stay syntactically valid and avoid wasting oracle calls on broken syntax.
-  - G. Misherghi and Z. Su, *"HDD: Hierarchical Delta Debugging,"* ICSE 2006. ([DOI: 10.1145/1134285.1134307](https://doi.org/10.1145/1134285.1134307))
-- **AST-Level Probabilistic Shrinking (`python_ast.py`)** — Applies hierarchical block and handler reduction over Python's stdlib `ast` using `W_ProbDD` as the inner minimizer, validating syntax at every step. Inspired by tree-based probabilistic delta debugging:
-  - G. Wang, Y. Wu, Q. Zhu, Y. Xiong, X. Zhang, and L. Zhang, *"A Probabilistic Delta Debugging Approach for Abstract Syntax Trees,"* ISSRE 2023. ([DOI: 10.1109/ISSRE59848.2023.00060](https://doi.org/10.1109/ISSRE59848.2023.00060))
-
 ## Benchmarks
 
 Run all fixtures with extension-based auto-selection, or compare every applicable algorithm side by side:
@@ -212,7 +204,7 @@ Measured on **Windows, Python 3.10.11, `max_runs=200`** using the best strategy 
 | `webhook.json` | `hdd_json/json` | 2,281 → **28** | 92 → **1** | 571 → **7** | **98.8%** | 17 | 1.378s |
 | `server_log.txt` | `ddmin/lines` | 2,763 → **95** | 40 → **1** | 691 → **24** | **96.6%** | 10 | 0.628s |
 | `workflow.txt` | `probdd/lines` | 546 → **34** | 26 → **2** | 137 → **9** | **93.8%** | 15 | 0.948s |
-| `page.html` | `hdd_html/html` | 795 → **79** | 31 → **3** | 199 → **20** | **90.1%** | 35 | 2.239s |
+| `page.html` | `hdd_html/html` | 795 → **79** | 31 → **3** | 199 → **20** | **90.1%** | 17 | 1.087s |
 | `buggy_script.py` | `python_ast/ast` | 1,466 → **227** | 62 → **8** | 367 → **57** | **84.5%** | 97 | 10.459s |
 
 > **Column key:** **Runs** = uncached subprocess oracle calls (`*` = stopped early at `max_runs=200`). **Cache** = SHA-256 cache hits skipped. **Unresolved** = candidates that failed to parse or hit a different error.
@@ -236,8 +228,8 @@ Measured on **Windows, Python 3.10.11, `max_runs=200`** using the best strategy 
 | Strategy | Bytes | Lines | Tokens | Runs | Cache | Unresolved | Elapsed |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `ddmin/lines` | 85 (89.3%) | 3 (90.3%) | 22 (88.9%) | 52 | 39 | 35 | 3.411s |
-| `probdd/lines` | 85 (89.3%) | 3 (90.3%) | 22 (88.9%) | **27** | 8 | 12 | **1.757s** |
-| **`hdd_html/html`** | **79 (90.1%)** | **3 (90.3%)** | **20 (90.0%)** | 35 | 16 | **5** | 2.239s |
+| `probdd/lines` | 85 (89.3%) | 3 (90.3%) | 22 (88.9%) | 27 | 8 | 12 | 1.757s |
+| **`hdd_html/html`** | **79 (90.1%)** | **3 (90.3%)** | **20 (90.0%)** | **17** | 12 | **3** | **1.087s** |
 
 </details>
 
@@ -272,13 +264,27 @@ Measured on **Windows, Python 3.10.11, `max_runs=200`** using the best strategy 
 
 </details>
 
+## Algorithms & Research
+
+`bug-bonsai` combines classic and modern deterministic delta-debugging algorithms from software engineering research (with zero LLM calls during shrinking):
+
+- **Classic `ddmin`** (`src/bug_bonsai/algorithms/ddmin.py`) — Partitions a sequence into balanced chunks and iteratively tests subsets and complements to isolate a 1-minimal failing input.
+  - A. Zeller and R. Hildebrandt, *"Simplifying and Isolating Failure-Inducing Input,"* IEEE Transactions on Software Engineering (TSE), 2002. ([DOI: 10.1109/32.988498](https://doi.org/10.1109/32.988498))
+- **ProbDD & Weighted ProbDD (`W_ProbDD`)** (`src/bug_bonsai/algorithms/probdd.py`) — Replaces fixed chunking with a per-element probability model that picks deletion batches maximizing expected reduction. With element weights (`W_ProbDD`), larger nodes/lines are prioritized for greater byte/token reduction per oracle call.
+  - G. Wang, R. Shen, J. Chen, Y. Xiong, and L. Zhang, *"Probabilistic Delta Debugging,"* ESEC/FSE 2021. ([DOI: 10.1145/3468264.3468625](https://doi.org/10.1145/3468264.3468625))
+  - X. Zhou, Z. Xu, M. Zhang, Y. Tian, and C. Sun, *"WDD: Weighted Delta Debugging,"* ICSE 2025. ([arXiv:2411.19410](https://arxiv.org/abs/2411.19410))
+- **Hierarchical Delta Debugging (HDD)** (`hdd_json.py`, `hdd_html.py`, `formats.py`) — Walks structured trees (JSON/YAML/TOML, HTML/DOM, XML/SVG, CSV/TSV) level by level so candidates stay syntactically valid and avoid wasting oracle calls on broken syntax.
+  - G. Misherghi and Z. Su, *"HDD: Hierarchical Delta Debugging,"* ICSE 2006. ([DOI: 10.1145/1134285.1134307](https://doi.org/10.1145/1134285.1134307))
+- **AST-Level Probabilistic Shrinking (`python_ast.py`)** — Applies hierarchical block and handler reduction over Python's stdlib `ast` using `W_ProbDD` as the inner minimizer, validating syntax at every step. Inspired by tree-based probabilistic delta debugging:
+  - G. Wang, Y. Wu, Q. Zhu, Y. Xiong, X. Zhang, and L. Zhang, *"A Probabilistic Delta Debugging Approach for Abstract Syntax Trees,"* ISSRE 2023. ([DOI: 10.1109/ISSRE59848.2023.00060](https://doi.org/10.1109/ISSRE59848.2023.00060))
+
 ## Tests
 
 ```bash
 pytest -v
 ```
 
-Currently **81 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`, `hdd_html`, `python_ast`, format adapters (`yaml`, `toml`, `csv`/`tsv`, `xml`/`svg`), `Oracle`, `history`, `runner`, `cli`, and `server`.
+Currently **83 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`, `hdd_html`, `python_ast`, format adapters (`yaml`, `toml`, `csv`/`tsv`, `xml`/`svg`), `Oracle`, `history`, `runner`, `cli`, and `server`.
 
 ## Repository Layout
 
@@ -306,5 +312,5 @@ Currently **81 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`,
 ├── benchmarks/
 │   ├── fixtures/                   # server_log.txt, workflow.txt, page.html, webhook.json, buggy_script.py
 │   └── run_bench.py                # Generalized runner & algorithm comparison tool
-└── tests/                          # 81 pytest tests
+└── tests/                          # 83 pytest tests
 ```

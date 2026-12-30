@@ -7,8 +7,9 @@ from typing import Any
 
 import pytest
 
-from bug_bonsai.algorithms.hdd_json import hdd_json
+from bug_bonsai.algorithms.hdd_json import hdd_json, shrink_json
 from bug_bonsai.models import Outcome
+from bug_bonsai.oracle import CallableOracle
 
 
 def test_hdd_json_minimizes_webhook_negative_tax_rate() -> None:
@@ -140,3 +141,29 @@ def test_hdd_json_handles_unresolved_candidates() -> None:
     result = hdd_json(payload, test)
 
     assert result == {"schema_version": 2, "value": -1}
+
+
+def test_shrink_json_handles_leading_preamble_notice() -> None:
+    content = (
+        "Note: Output limited to 200 nodes (results truncated)\n\n"
+        '[{"name": "Ok1", "className": "Part"}, '
+        '{"name": "BrokenPortal", "className": "Part", "extra": "drop"}, '
+        '{"name": "Ok2", "className": "Part"}]'
+    )
+    oracle = CallableOracle(lambda text: Outcome.FAIL if "BrokenPortal" in text else Outcome.PASS)
+
+    res = shrink_json(content, oracle)
+
+    assert res.strategy == "hdd_json"
+    assert res.minimized_input == '[{"name": "BrokenPortal"}]'
+    assert res.original_input == content
+
+
+def test_shrink_json_preamble_raises_when_oracle_needs_preamble() -> None:
+    content = "Note: REQUIRED_HEADER\n\n" + '[{"name": "BrokenPortal"}]'
+    oracle = CallableOracle(
+        lambda text: Outcome.FAIL if ("REQUIRED_HEADER" in text and "BrokenPortal" in text) else Outcome.PASS
+    )
+
+    with pytest.raises(ValueError, match="preamble"):
+        shrink_json(content, oracle)
