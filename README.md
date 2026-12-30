@@ -1,6 +1,27 @@
 # bug-bonsai
 
-A standalone deterministic delta-debugging CLI (`bug-bonsai`) and **Model Context Protocol (MCP) server** that minimizes bloated failing inputs (JSON, YAML, TOML, CSV/TSV, HTML, XML/SVG, Python files, logs, fixtures) into the smallest possible input that still triggers the exact same failure signature — with **zero LLM calls during shrinking**.
+[![PyPI version](https://img.shields.io/pypi/v/bug-bonsai)](https://pypi.org/project/bug-bonsai/)
+[![CI](https://github.com/adamKahloun/Bug-Bonsai/actions/workflows/ci.yml/badge.svg)](https://github.com/adamKahloun/Bug-Bonsai/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+A standalone deterministic delta-debugging CLI (`bug-bonsai`) and **Model Context Protocol (MCP) server** that minimizes bloated failing inputs (JSON, YAML, TOML, CSV/TSV, HTML, XML/SVG, Python, and 15+ languages via optional Tree-sitter) into the smallest possible input that still triggers the exact same failure signature — with **zero LLM calls during shrinking**.
+
+### What It Looks Like
+
+```text
+Input:   webhook.json      92 lines   |  2,281 B  |  ~571 tok
+Output:  {"orders": [{"tax": -0.02}]}  1 line  |  28 B  |  ~7 tok
+Result:  98.8% smaller · 17 runs · 1.38s · 0 LLM calls
+```
+
+| Real-World Input | Before → After | Reduction | Time |
+| :--- | ---: | ---: | ---: |
+| Truncated MCP JSON (`Note:` header) | 22,317 → **30 B** *(5,580 → 8 tok)* | **99.9%** | 2.44s |
+| Roblox hierarchy XML (74 scripts) | 15,892 → **67 B** *(3,973 → 17 tok)* | **99.6%** | 2.52s |
+| `DefinitionValidator.luau` | 2,329 → **213 B** *(583 → 54 tok)* | **90.8%** | 1.21s |
+| Multi-CTE `analytics.sql` | 568 → **53 B** *(142 → 14 tok)* | **90.7%** | — |
+| `buggy_script.py` (`python_ast`) | 1,466 → **227 B** *(367 → 57 tok)* | **84.5%** | 10.46s |
 
 ## Why It Exists
 
@@ -11,28 +32,30 @@ When an AI coding agent hits a failing test on a large JSON payload, HTML page, 
 ### Prerequisites
 
 - **Python 3.10+**
-- **Git**
+- **Git** *(only needed for Option 2: Clone / From Source)*
 
 ### Install
 
 <details open>
-<summary><b>Option 1: PyPI / <code>uvx</code> (Recommended — no clone needed)</b></summary>
+<summary><b>Option 1: PyPI / <code>uvx</code> (Recommended — pick one, no clone needed)</b></summary>
 
-Install once with `pip` or `uv`:
+You only need **either `uvx` or `pip`** — not both.
 
-```bash
-pip install bug-bonsai
-# or with optional Tree-sitter multi-language AST shrinking:
-pip install "bug-bonsai[treesitter]"
-# or with exact tiktoken counting:
-pip install "bug-bonsai[tokens]"
-```
-
-Or run the MCP server / CLI zero-install with `uvx` (no separate venv required):
+**A. Zero-install with `uvx`** *(comes with `uv`, runs in an isolated cache — no `pip install` needed)*:
 
 ```bash
 uvx bug-bonsai --help
 uvx bug-bonsai --mcp
+```
+
+**B. Permanent install with `pip`**:
+
+```bash
+pip install bug-bonsai
+# Optional: Tree-sitter multi-language AST shrinking (JS/TS, Lua/Luau, Go, Rust, C/C++, SQL, ...)
+pip install "bug-bonsai[treesitter]"
+# Optional: exact token counts via tiktoken
+pip install "bug-bonsai[tokens]"
 ```
 
 </details>
