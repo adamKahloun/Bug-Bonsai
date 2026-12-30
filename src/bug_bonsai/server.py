@@ -73,5 +73,10 @@ def token_savings(since_days: int | None = None) -> dict[str, Any]:
     return summarize_history(since_days=since_days)
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Run the bug-bonsai MCP server over stdio."""
     mcp.run(show_banner=False)
+
+
+if __name__ == "__main__":
+    main()

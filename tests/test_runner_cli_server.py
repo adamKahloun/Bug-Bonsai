@@ -242,3 +242,20 @@ def test_mcp_prune_repro_tool_returns_compact_dict(tmp_path: Path) -> None:
     assert payload["matched_error"] == "FATAL: crash"
     assert payload["minimized_input"].strip() == "FATAL: crash"
     assert "original_input" not in payload
+
+
+def test_cli_mcp_flag_invokes_server_main(monkeypatch) -> None:
+    import bug_bonsai.server as server_mod
+
+    called = False
+
+    def _fake_main() -> None:
+        nonlocal called
+        called = True
+
+    monkeypatch.setattr(server_mod, "main", _fake_main)
+    runner = CliRunner()
+    res = runner.invoke(app, ["--mcp"])
+
+    assert res.exit_code == 0
+    assert called is True

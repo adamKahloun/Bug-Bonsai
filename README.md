@@ -15,13 +15,36 @@ When an AI coding agent hits a failing test on a large JSON payload, HTML page, 
 
 ### Install
 
-Clone the repository, create a virtual environment, and install `bug-bonsai` in editable mode with dev dependencies:
+<details open>
+<summary><b>Option 1: PyPI / <code>uvx</code> (Recommended — no clone needed)</b></summary>
+
+Install once with `pip` or `uv`:
+
+```bash
+pip install bug-bonsai
+# or with optional Tree-sitter multi-language AST shrinking:
+pip install "bug-bonsai[treesitter]"
+# or with exact tiktoken counting:
+pip install "bug-bonsai[tokens]"
+```
+
+Or run the MCP server / CLI zero-install with `uvx` (no separate venv required):
+
+```bash
+uvx bug-bonsai --help
+uvx bug-bonsai --mcp
+```
+
+</details>
+
+<details>
+<summary><b>Option 2: Clone / From Source</b></summary>
 
 **Windows (PowerShell):**
 
 ```powershell
-git clone https://github.com/<your-username>/bug-bonsai.git
-cd bug-bonsai
+git clone https://github.com/adamKahloun/Bug-Bonsai.git
+cd Bug-Bonsai
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
@@ -30,8 +53,8 @@ pip install -e ".[dev]"
 **macOS / Linux:**
 
 ```bash
-git clone https://github.com/<your-username>/bug-bonsai.git
-cd bug-bonsai
+git clone https://github.com/adamKahloun/Bug-Bonsai.git
+cd Bug-Bonsai
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
@@ -44,26 +67,71 @@ pip install -e ".[tokens,dev]"
 pip install -e ".[treesitter,dev]"
 ```
 
+Run tests to verify your source checkout:
+
+```bash
+pytest -v
+```
+
+You should see all **92 tests** passing.
+
+</details>
+
 > YAML and TOML parsing are included by default via `pyyaml` and `tomli; python_version < '3.11'`.
 
 ### Verify Your Install
 
 ```bash
 bug-bonsai --help
-pytest -v
 ```
 
-You should see the CLI help output and all **91 tests** passing.
+To launch the MCP server over stdio directly, run `bug-bonsai-mcp` (or `bug-bonsai --mcp`).
 
 ## Usage
 
 ### MCP Server (`prune_repro`, `token_savings`)
 
-Add `bug-bonsai` to your MCP client's config file using the **absolute path** to your virtual environment's Python executable:
+Add `bug-bonsai` to your MCP client's config file:
 
 - **Antigravity:** `~/.gemini/config/mcp_config.json` (Windows: `C:\Users\<USERNAME>\.gemini\config\mcp_config.json`), or open it via **Settings → MCP Servers → Open MCP Config**
 - **Cursor:** `~/.cursor/mcp.json` (or `.cursor/mcp.json` inside a project)
 - **Claude Desktop:** `%APPDATA%\Claude\claude_desktop_config.json` (Windows) / `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
+
+<details open>
+<summary><b>Option 1: PyPI / <code>uvx</code> (Recommended)</b></summary>
+
+```json
+{
+  "mcpServers": {
+    "bug-bonsai": {
+      "command": "uvx",
+      "args": ["bug-bonsai", "--mcp"]
+    }
+  }
+}
+```
+
+With optional Tree-sitter multi-language AST support:
+
+```json
+{
+  "mcpServers": {
+    "bug-bonsai": {
+      "command": "uvx",
+      "args": ["--from", "bug-bonsai[treesitter]", "bug-bonsai-mcp"]
+    }
+  }
+}
+```
+
+*(If installed globally via `pip install bug-bonsai`, you can also use `"command": "bug-bonsai-mcp"` with `"args": []`.)*
+
+</details>
+
+<details>
+<summary><b>Option 2: Clone / From Source</b></summary>
+
+Point `command` to the **absolute path** of your virtual environment's Python executable:
 
 ```json
 {
@@ -76,9 +144,11 @@ Add `bug-bonsai` to your MCP client's config file using the **absolute path** to
 }
 ```
 
-Restart or reload your MCP servers after saving, and confirm both **`prune_repro`** and **`token_savings`** appear.
-
 On macOS / Linux, point `command` to `/path/to/bug-bonsai/.venv/bin/python`.
+
+</details>
+
+Restart or reload your MCP servers after saving, and confirm both **`prune_repro`** and **`token_savings`** appear.
 
 Recommended rule for `AGENTS.md` / `.cursorrules`:
 > When a failure involves a large input, fixture, or script file, call `prune_repro` with the file path and reproducing command instead of reading the entire file into context. Always double-check `metadata.code_file_warning` results against the untouched original file.
@@ -302,7 +372,7 @@ Measured on **Windows, Python 3.10.11** (including live Roblox Studio MCP export
 pytest -v
 ```
 
-Currently **91 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`, `hdd_html`, `python_ast`, `tree_sitter`, format adapters (`yaml`, `toml`, `csv`/`tsv`, `xml`/`svg`), `Oracle`, `history`, `runner`, `cli`, and `server`.
+Currently **92 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`, `hdd_html`, `python_ast`, `tree_sitter`, format adapters (`yaml`, `toml`, `csv`/`tsv`, `xml`/`svg`), `Oracle`, `history`, `runner`, `cli`, and `server`.
 
 ## Repository Layout
 
@@ -332,5 +402,5 @@ Currently **91 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`,
 ├── benchmarks/
 │   ├── fixtures/                   # server_log.txt, workflow.txt, page.html, webhook.json, buggy_script.py
 │   └── run_bench.py                # Generalized runner & algorithm comparison tool
-└── tests/                          # 91 pytest tests
+└── tests/                          # 92 pytest tests
 ```

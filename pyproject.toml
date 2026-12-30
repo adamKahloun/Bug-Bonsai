@@ -5,8 +5,27 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "bug-bonsai"
 version = "0.1.0"
-description = "Standalone delta-debugging CLI and MCP server that minimizes failing inputs."
+description = "Deterministic delta-debugging CLI and MCP server that minimizes failing inputs with zero LLM calls."
 readme = "README.md"
+license = { file = "LICENSE" }
+authors = [
+    { name = "adamKahloun" },
+]
+keywords = ["mcp", "delta-debugging", "cli", "llm", "debugging", "tree-sitter"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Debuggers",
+    "Topic :: Software Development :: Testing",
+]
 requires-python = ">=3.10"
 dependencies = [
     "fastmcp",
@@ -28,8 +47,14 @@ dev = [
     "pytest",
 ]
 
+[project.urls]
+Homepage = "https://github.com/adamKahloun/Bug-Bonsai"
+Repository = "https://github.com/adamKahloun/Bug-Bonsai"
+Issues = "https://github.com/adamKahloun/Bug-Bonsai/issues"
+
 [project.scripts]
 bug-bonsai = "bug_bonsai.cli:app"
+bug-bonsai-mcp = "bug_bonsai.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

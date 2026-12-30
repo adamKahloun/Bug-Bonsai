@@ -223,8 +223,19 @@ def shrink(
         "--reset-stats",
         help="Clear the local token-savings history ledger and exit.",
     ),
+    run_mcp: bool = typer.Option(
+        False,
+        "--mcp",
+        help="Start the bug-bonsai MCP server over stdio (handy for `uvx bug-bonsai --mcp`).",
+    ),
 ) -> None:
     """Shrink a failing input file to a minimal reproducer without modifying the original."""
+    if run_mcp:
+        from bug_bonsai.server import main as run_mcp_server
+
+        run_mcp_server()
+        return
+
     console = Console()
 
     if do_reset_stats:
