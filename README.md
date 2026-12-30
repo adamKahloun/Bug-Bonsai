@@ -4,7 +4,7 @@ A standalone deterministic delta-debugging CLI (`bug-bonsai`) and **Model Contex
 
 ## Why It Exists
 
-When an AI coding agent hits a failing test on a large JSON payload, HTML page, or script, reading the entire file burns thousands of context tokens on noise. With `bug-bonsai`, the agent passes only the **file path** and **reproducing command** (~25 tokens). `bug-bonsai` runs locally on disk and returns just the minimal reproducer, matched error, and reduction stats.
+When an AI coding agent hits a failing test on a large JSON payload, HTML page, or script, reading the entire file burns thousands of context tokens on noise. With `bug-bonsai`, the agent passes only the **file path** and **reproducing command** (~25 tokens). `bug-bonsai` runs locally on disk and returns just the minimal reproducer, matched error, and reduction stats. Letting your agent fix the issue while only reading the important information.
 
 ## Setup
 
