@@ -15,7 +15,7 @@ Output:  {"orders": [{"tax": -0.02}]}  1 line  |  28 B  |  ~7 tok
 Result:  98.8% smaller · 17 runs · 1.38s · 0 LLM calls
 ```
 
-| Real-World Input | Before → After | Reduction | Time |
+| Input | Before → After | Reduction | Time |
 | :--- | ---: | ---: | ---: |
 | Truncated MCP JSON (`Note:` header) | 22,317 → **30 B** *(5,580 → 8 tok)* | **99.9%** | 2.44s |
 | Roblox hierarchy XML (74 scripts) | 15,892 → **67 B** *(3,973 → 17 tok)* | **99.6%** | 2.52s |
@@ -29,6 +29,16 @@ When an AI coding agent hits a failing test on a large JSON payload, HTML page, 
 
 ## Setup
 
+### Ask Your Agent to Set It Up
+
+Paste this into Antigravity, Codex, Claude Code, Cursor, or another local agent:
+
+```text
+Set up bug-bonsai for this client using
+https://github.com/adamKahloun/Bug-Bonsai/blob/main/INSTALL.md
+Verify that prune_repro and token_savings are working.
+```
+
 ### Prerequisites
 
 - **Python 3.10+**
@@ -37,7 +47,7 @@ When an AI coding agent hits a failing test on a large JSON payload, HTML page, 
 ### Install
 
 <details open>
-<summary><b>Option 1: PyPI / <code>uvx</code> (Recommended — pick one, no clone needed)</b></summary>
+<summary><b>Option 1: PyPI / <code>uvx</code> (Recommended)</b></summary>
 
 You only need **either `uvx` or `pip`** — not both.
 
