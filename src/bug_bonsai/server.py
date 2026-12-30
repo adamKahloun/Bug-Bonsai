@@ -6,6 +6,7 @@ from typing import Any
 
 from fastmcp import FastMCP
 
+from bug_bonsai.history import summarize_history
 from bug_bonsai.runner import DEFAULT_MAX_RETURN_CHARS, shrink_file
 
 mcp = FastMCP("bug-bonsai")
@@ -54,8 +55,21 @@ def prune_repro(
         max_runs=max_runs,
         cwd=cwd,
         max_return_chars=max_return_chars,
+        source="mcp",
     )
     return payload
+
+
+@mcp.tool()
+def token_savings(since_days: int | None = None) -> dict[str, Any]:
+    """Return cumulative estimated tokens, bytes, and lines saved by bug-bonsai.
+
+    Counts use a deterministic 4 chars/token estimate (``ceil(len / 4)``) and
+    reflect only local metadata (no file contents, paths, or commands are stored).
+    Pass ``since_days`` (e.g., ``7`` or ``30``) to filter to recent runs.
+    This tool is read-only.
+    """
+    return summarize_history(since_days=since_days)
 
 
 if __name__ == "__main__":

@@ -8,51 +8,135 @@ When an AI coding agent hits a failing test on a large JSON payload, HTML page, 
 
 ## Setup
 
+### Prerequisites
+
+- **Python 3.10+**
+- **Git**
+
+### Install
+
+Clone the repository, create a virtual environment, and install `bug-bonsai` in editable mode with dev dependencies:
+
+**Windows (PowerShell):**
+
 ```powershell
+git clone https://github.com/<your-username>/bug-bonsai.git
+cd bug-bonsai
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 ```
 
-Optional exact token counting via `tiktoken` (otherwise falls back to a lightweight `ceil(len / 4)` heuristic):
+**macOS / Linux:**
 
-```powershell
+```bash
+git clone https://github.com/<your-username>/bug-bonsai.git
+cd bug-bonsai
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+*(Optional)* Install `tiktoken` for exact token counts instead of the built-in `ceil(len / 4)` heuristic:
+
+```bash
 pip install -e ".[tokens,dev]"
 ```
 
-*(YAML and TOML parsing are declared explicitly via `pyyaml` and `tomli; python_version < '3.11'`.)*
+> YAML and TOML parsing are included by default via `pyyaml` and `tomli; python_version < '3.11'`.
+
+### Verify Your Install
+
+```bash
+bug-bonsai --help
+pytest -v
+```
+
+You should see the CLI help output and all **81 tests** passing.
 
 ## Usage
 
 ### CLI (`bug-bonsai`)
 
-Candidates are passed via `stdin` by default, or written to an ephemeral temp file when `{input}` appears in `command`.
-
-```powershell
-# Auto-detect strategy from extension and auto-extract error signature
-bug-bonsai benchmarks\fixtures\webhook.json "python process_webhook.py {input}"
-
-# Python AST shrinking with JSON output
-bug-bonsai benchmarks\fixtures\buggy_script.py "D:\Projects\bug-bonsai\.venv\Scripts\python.exe {input}" --json
-
-# Override algorithm, mode, signature, or write minimized output to a NEW file
-bug-bonsai server.log "python check_log.py" --algo probdd --mode lines --signature "OutOfMemoryError" --output repro.log
+```text
+bug-bonsai <input_path> <command> [options]
 ```
 
-Key options:
-- `--signature / -s` — substring (or regex with `--regex`) matching the exact failure (auto-extracted if omitted)
-- `--algo / -a` — `auto` (default, by extension), `ddmin`, `probdd`, `hdd_json`, `hdd_yaml`, `hdd_toml`, `hdd_csv`, `hdd_html`, `hdd_xml`, `python_ast`
-- `--mode / -m` — `auto` (default), `lines`, `chars`, `json`, `yaml`, `toml`, `csv`, `tsv`, `html`, `xml`, `ast`
-- `--timeout / -t` — per-run subprocess timeout in seconds (default: `10.0`)
-- `--max-runs` — max uncached subprocess oracle calls (default: `200`)
-- `--cwd` — working directory for the reproducing command
-- `--output / -o` — explicitly write minimized output (refuses to overwrite `input_path`)
-- `--max-return-chars` — limit before spilling oversized outputs to OS temp (default: `8000`)
-- `--json` — emit compact JSON instead of Rich panels
+- `<input_path>` — Path to the failing input file. **Read-only:** `bug-bonsai` never modifies or deletes this file.
+- `<command>` — Shell command that reproduces the failure. Wrap it in quotes so flags and spaces stay together.
 
-### MCP Server (`prune_repro`)
+#### How Candidates Are Passed: `stdin` vs. `{input}`
 
-Add to your MCP client configuration:
+`bug-bonsai` tests hundreds of shrunk versions ("candidates") of `<input_path>` against `<command>`. There are two ways `<command>` receives each candidate:
+
+| Mode | When to use | How it works |
+| :--- | :--- | :--- |
+| **`stdin`** *(default)* | Commands that read from standard input (`jq`, custom stdin scripts, etc.) | Omit `{input}`. Each candidate is piped directly into `<command>`'s `stdin`. |
+| **`{input}` placeholder** | Commands that expect a file path argument (`python script.py`, compilers, linters, parsers) | Include `{input}` in `<command>`. For each candidate, `bug-bonsai` writes the text to a fresh temporary file (preserving the original file extension), replaces `{input}` with a shell-quoted path to that temp file, runs `<command>`, and deletes the temp file in a `finally:` block. |
+
+In both modes, your original `<input_path>` is untouched.
+
+A candidate counts as:
+- **`FAIL`** (bug still reproduces) if `<command>` exits non-zero **and** its combined `stdout`/`stderr` matches the failure signature.
+- **`PASS`** if `<command>` exits with code `0`.
+- **`UNRESOLVED`** if it exits non-zero with a *different* error, times out, or fails to launch.
+
+#### Examples
+
+```powershell
+# 1. File-path mode ({input}) — auto-detects hdd_json from .json and auto-extracts the error signature
+bug-bonsai benchmarks\fixtures\webhook.json "python process_webhook.py {input}"
+
+# 2. Python AST shrinking with {input} and machine-readable JSON output
+bug-bonsai benchmarks\fixtures\buggy_script.py "python {input}" --json
+
+# 3. Stdin mode (no {input}) — pipes each candidate line-by-line into check_log.py
+bug-bonsai server.log "python check_log.py" --algo probdd --mode lines --signature "OutOfMemoryError"
+
+# 4. Save the minimal repro to a NEW file (refuses to overwrite input_path)
+bug-bonsai server.log "python check_log.py" -o repro.log
+```
+
+#### Key Options
+
+| Option | Short | Default | Description |
+| :--- | :---: | :--- | :--- |
+| `--signature` | `-s` | *(auto)* | Substring (or regex with `--regex`) matching the exact failure. Auto-extracted from the initial failure if omitted. |
+| `--regex` | | `false` | Interpret `--signature` as a regular expression (`MULTILINE \| DOTALL`). |
+| `--algo` | `-a` | `auto` | Algorithm: `auto` (by extension), `ddmin`, `probdd`, `hdd_json`, `hdd_yaml`, `hdd_toml`, `hdd_csv`, `hdd_html`, `hdd_xml`, `python_ast`. |
+| `--mode` | `-m` | `auto` | Chunking mode override: `auto`, `lines`, `chars`, `json`, `yaml`, `toml`, `csv`, `tsv`, `html`, `xml`, `ast`. |
+| `--timeout` | `-t` | `10.0` | Per-run subprocess timeout in seconds (kills the full process tree on timeout). |
+| `--max-runs` | | `200` | Maximum uncached subprocess oracle calls before stopping early. |
+| `--cwd` | | *(current)* | Working directory for running `<command>`. |
+| `--output` | `-o` | *(none)* | Explicitly write the minimized output to a new file (refuses to overwrite `input_path`). |
+| `--max-return-chars` | | `8000` | Output length limit before spilling the full result to `<OS temp>/bug_bonsai/`. |
+| `--json` | | `false` | Emit compact JSON instead of Rich terminal panels. |
+| `--stats` | | `false` | Show cumulative estimated tokens, bytes, and lines saved (4 chars/token) and exit. |
+| `--since-days` | | *(all)* | Limit `--stats` output to runs from the last `N` days. |
+| `--reset-stats` | | `false` | Clear the local token-savings history ledger and exit. |
+
+### Token-Savings Tracking (Local & Privacy-Safe)
+
+Every completed shrink run (from both CLI and MCP) appends a compact metadata entry to a local JSONL ledger in your OS user data/state folder (`%LOCALAPPDATA%\bug-bonsai\history.jsonl` on Windows, `~/Library/Application Support/bug-bonsai/history.jsonl` on macOS, or `~/.local/state/bug-bonsai/history.jsonl` on Linux).
+
+- **Estimated tokens only:** Uses a deterministic **4 chars/token** estimate (`ceil(len / 4)`) — no dollar/cost estimates.
+- **Privacy-safe:** Stores only timestamp, source (`cli`/`mcp`), file extension, strategy, byte/line/token counts, oracle runs, and elapsed time. **Never** stores file contents, file paths, commands, or error outputs.
+- **Non-intrusive:** Writes are best-effort and never create files inside your repo.
+
+```bash
+bug-bonsai --stats                  # Rich summary table (all time)
+bug-bonsai --stats --since-days 7   # Filter to the last 7 days
+bug-bonsai --stats --json           # Machine-readable JSON output
+bug-bonsai --reset-stats            # Clear local history
+```
+
+Environment variables:
+- `BUG_BONSAI_STATS_PATH` — override the ledger file path
+- `BUG_BONSAI_NO_STATS=1` — disable tracking completely
+
+### MCP Server (`prune_repro`, `token_savings`)
+
+Add `bug-bonsai` to your MCP client configuration using the **absolute path** to your virtual environment's Python executable:
 
 ```json
 {
@@ -65,8 +149,12 @@ Add to your MCP client configuration:
 }
 ```
 
+On macOS / Linux, point `command` to `/path/to/bug-bonsai/.venv/bin/python`.
+
 Recommended rule for `AGENTS.md` / `.cursorrules`:
 > When a failure involves a large input, fixture, or script file, call `prune_repro` with the file path and reproducing command instead of reading the entire file into context. Always double-check `metadata.code_file_warning` results against the untouched original file.
+
+You can also ask your AI agent *"How many tokens has bug-bonsai saved me?"* — it can call the read-only **`token_savings(since_days=...)`** MCP tool to report cumulative estimated tokens, bytes, and lines saved (4 chars/token) plus a breakdown by strategy.
 
 ## Supported Extensions (Auto-Selection)
 
@@ -79,7 +167,7 @@ Recommended rule for `AGENTS.md` / `.cursorrules`:
 | `.html`, `.htm` | `hdd_html` / `html` | Stdlib `html.parser` DOM HDD, hoisting (skips raw-text tags), attr pruning |
 | `.xml`, `.svg` | `hdd_xml` / `xml` | Stdlib `ElementTree` HDD, hoisting, attr pruning, default namespace preservation |
 | `.py`, `.pyi` | `python_ast` / `ast` | Stdlib `ast` block/handler shrinking with `W_ProbDD`, syntax-validated every step |
-| Everything else (`.log`, `.txt`, `.sql`, etc.) | `ddmin` / `lines` | Classic flat ddmin (or `--algo probdd` for weighted `W_ProbDD`) |
+| Everything else (`.log`, `.txt`, `.sql`, etc.) | `ddmin` / `lines` | Classic flat `ddmin` (or `--algo probdd` for weighted `W_ProbDD`) |
 
 If a specialized parser fails (e.g., malformed JSON or Python `SyntaxError`), `runner.py` automatically falls back to `probdd/lines` and records `metadata.fallback_reason`.
 
@@ -91,48 +179,106 @@ If a specialized parser fails (e.g., malformed JSON or Python `SyntaxError`), `r
 - **Traceback pinning for Python:** When `signature` is omitted on a Python traceback, `extract_signature_spec()` pins both the **deepest frame's function name** and the **exception line** (using `(?=\s|$)` so `<module>` works and shifting line numbers don't break matching).
 - **Code-file warning (`CODE_STRATEGIES`):** Executable code strategies (`python_ast`, and any future code reducers added to `CODE_STRATEGIES`) emit `metadata.code_file_warning` reminding callers that deleting guards/setup can cause the same error on another path.
 
+## Algorithms & Research
+
+`bug-bonsai` combines classic and modern deterministic delta-debugging algorithms from software engineering research (with zero LLM calls during shrinking):
+
+- **Classic `ddmin`** (`src/bug_bonsai/algorithms/ddmin.py`) — Partitions a sequence into balanced chunks and iteratively tests subsets and complements to isolate a 1-minimal failing input.
+  - A. Zeller and R. Hildebrandt, *"Simplifying and Isolating Failure-Inducing Input,"* IEEE Transactions on Software Engineering (TSE), 2002. ([DOI: 10.1109/32.988498](https://doi.org/10.1109/32.988498))
+- **ProbDD & Weighted ProbDD (`W_ProbDD`)** (`src/bug_bonsai/algorithms/probdd.py`) — Replaces fixed chunking with a per-element probability model that picks deletion batches maximizing expected reduction. With element weights (`W_ProbDD`), larger nodes/lines are prioritized for greater byte/token reduction per oracle call.
+  - G. Wang, R. Shen, J. Chen, Y. Xiong, and L. Zhang, *"Probabilistic Delta Debugging,"* ESEC/FSE 2021. ([DOI: 10.1145/3468264.3468625](https://doi.org/10.1145/3468264.3468625))
+  - X. Zhou, Z. Xu, M. Zhang, Y. Tian, and C. Sun, *"WDD: Weighted Delta Debugging,"* ICSE 2025. ([arXiv:2411.19410](https://arxiv.org/abs/2411.19410))
+- **Hierarchical Delta Debugging (HDD)** (`hdd_json.py`, `hdd_html.py`, `formats.py`) — Walks structured trees (JSON/YAML/TOML, HTML/DOM, XML/SVG, CSV/TSV) level by level so candidates stay syntactically valid and avoid wasting oracle calls on broken syntax.
+  - G. Misherghi and Z. Su, *"HDD: Hierarchical Delta Debugging,"* ICSE 2006. ([DOI: 10.1145/1134285.1134307](https://doi.org/10.1145/1134285.1134307))
+- **AST-Level Probabilistic Shrinking (`python_ast.py`)** — Applies hierarchical block and handler reduction over Python's stdlib `ast` using `W_ProbDD` as the inner minimizer, validating syntax at every step. Inspired by tree-based probabilistic delta debugging:
+  - G. Wang, Y. Wu, Q. Zhu, Y. Xiong, X. Zhang, and L. Zhang, *"A Probabilistic Delta Debugging Approach for Abstract Syntax Trees,"* ISSRE 2023. ([DOI: 10.1109/ISSRE59848.2023.00060](https://doi.org/10.1109/ISSRE59848.2023.00060))
+
 ## Benchmarks
 
-Run all fixtures with extension-based auto-selection, or compare registered algorithms side by side:
+Run all fixtures with extension-based auto-selection, or compare every applicable algorithm side by side:
 
-```powershell
-.venv\Scripts\python.exe benchmarks/run_bench.py
-.venv\Scripts\python.exe benchmarks/run_bench.py --case webhook --algo all
-.venv\Scripts\python.exe benchmarks/run_bench.py --case page.html --algo all
+```bash
+python benchmarks/run_bench.py
+python benchmarks/run_bench.py --case webhook --algo all
+python benchmarks/run_bench.py --case buggy_script --algo all
 ```
 
-### Measured Results (Windows, Python 3.10.11, `max_runs=200`)
+### At a Glance
 
-**`webhook.json` (92 lines, 2,281 B, ~571 tok → `{"orders": [{"tax": -0.02}]}`):**
+Measured on **Windows, Python 3.10.11, `max_runs=200`** using the best strategy per fixture:
+
+| Fixture | Best Strategy | Bytes (Before → After) | Lines | Tokens | Byte Reduction | Runs | Time |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `webhook.json` | `hdd_json/json` | 2,281 → **28** | 92 → **1** | 571 → **7** | **98.8%** | 17 | 1.378s |
+| `server_log.txt` | `ddmin/lines` | 2,763 → **95** | 40 → **1** | 691 → **24** | **96.6%** | 10 | 0.628s |
+| `workflow.txt` | `probdd/lines` | 546 → **34** | 26 → **2** | 137 → **9** | **93.8%** | 15 | 0.948s |
+| `page.html` | `hdd_html/html` | 795 → **79** | 31 → **3** | 199 → **20** | **90.1%** | 35 | 2.239s |
+| `buggy_script.py` | `python_ast/ast` | 1,466 → **227** | 62 → **8** | 367 → **57** | **84.5%** | 97 | 10.459s |
+
+> **Column key:** **Runs** = uncached subprocess oracle calls (`*` = stopped early at `max_runs=200`). **Cache** = SHA-256 cache hits skipped. **Unresolved** = candidates that failed to parse or hit a different error.
+
+### Detailed Comparisons
+
+<details>
+<summary><b><code>webhook.json</code></b> — 92 lines, 2,281 B, ~571 tok → <code>{"orders": [{"tax": -0.02}]}</code></summary>
 
 | Strategy | Bytes | Lines | Tokens | Runs | Cache | Unresolved | Elapsed |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ddmin/lines` | 378 (`83.4%`) | 22 (`76.1%`) | 95 (`83.4%`) | 200 *(stopped early)* | 266 | 173 | 15.891s |
-| **`hdd_json/json`** (`W_ProbDD`) | **28 (`98.8%`)** | **1 (`98.9%`)** | **7 (`98.8%`)** | **17** | 14 | **0** | **1.432s** |
+| `ddmin/lines` | 378 (83.4%) | 22 (76.1%) | 95 (83.4%) | 200* | 266 | 173 | 15.729s |
+| `probdd/lines` | 380 (83.3%) | 27 (70.7%) | 95 (83.4%) | 131 | 35 | 99 | 10.586s |
+| **`hdd_json/json`** | **28 (98.8%)** | **1 (98.9%)** | **7 (98.8%)** | **17** | 14 | **0** | **1.378s** |
 
-**`page.html` (31 lines, 795 B, ~199 tok → `<html><script>...</script></html>`):**
+</details>
+
+<details>
+<summary><b><code>page.html</code></b> — 31 lines, 795 B, ~199 tok → <code>&lt;html&gt;&lt;script&gt;...&lt;/script&gt;&lt;/html&gt;</code></summary>
 
 | Strategy | Bytes | Lines | Tokens | Runs | Cache | Unresolved | Elapsed |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ddmin/lines` | 85 (`89.3%`) | 3 (`90.3%`) | 22 (`88.9%`) | 52 | 39 | 35 | 10.655s |
-| `probdd/lines` (`W_ProbDD`) | 85 (`89.3%`) | 3 (`90.3%`) | 22 (`88.9%`) | 27 | 8 | 12 | 3.554s |
-| **`hdd_html/html`** | **79 (`90.1%`)** | **3 (`90.3%`)** | **20 (`90.0%`)** | 35 | 16 | **5** | **2.295s** |
+| `ddmin/lines` | 85 (89.3%) | 3 (90.3%) | 22 (88.9%) | 52 | 39 | 35 | 3.411s |
+| `probdd/lines` | 85 (89.3%) | 3 (90.3%) | 22 (88.9%) | **27** | 8 | 12 | **1.757s** |
+| **`hdd_html/html`** | **79 (90.1%)** | **3 (90.3%)** | **20 (90.0%)** | 35 | 16 | **5** | 2.239s |
 
-**`buggy_script.py` (`python_ast`, 62 lines / 1,466 B / ~367 tok → 8 lines / 227 B / ~57 tok, `84.5%` byte reduction):**
-- With `ddmin` inner minimizer: 130 runs, 74 unresolved, 40.835s
-- With **`W_ProbDD` inner minimizer (T-PDD style)**: **97 runs**, 64 unresolved, **11.324s** (**3.6× faster**)
+</details>
 
-**Other fixtures:**
-- `server_log.txt` (`ddmin/lines`): 40 lines → 1 line (`2,763 B → 95 B`, `96.56%`), 10 runs, 1.907s
-- `workflow.txt` (interacting pair): `ddmin/lines` 30 runs (1.977s) vs. **`probdd/lines` 18 runs (1.120s)**
+<details>
+<summary><b><code>buggy_script.py</code></b> — 62 lines, 1,466 B, ~367 tok → 8-line minimal repro</summary>
+
+| Strategy | Bytes | Lines | Tokens | Runs | Cache | Unresolved | Elapsed |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `ddmin/lines` | 577 (60.6%) | 20 (67.7%) | 145 (60.5%) | 200* | 316 | 157 | 19.149s |
+| `probdd/lines` | 725 (50.5%) | 23 (62.9%) | 182 (50.4%) | 105 | 60 | 79 | 10.553s |
+| **`python_ast/ast`** | **227 (84.5%)** | **8 (87.1%)** | **57 (84.5%)** | **97** | 57 | **64** | **10.459s** |
+
+</details>
+
+<details>
+<summary><b><code>server_log.txt</code></b> — 40 lines, 2,763 B, ~691 tok → 1 failing log line</summary>
+
+| Strategy | Bytes | Lines | Tokens | Runs | Cache | Unresolved | Elapsed |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **`ddmin/lines`** | **95 (96.6%)** | **1 (97.5%)** | **24 (96.5%)** | **10** | 0 | **0** | **0.628s** |
+| `probdd/lines` | 95 (96.6%) | 1 (97.5%) | 24 (96.5%) | 12 | 1 | 0 | 0.770s |
+
+</details>
+
+<details>
+<summary><b><code>workflow.txt</code></b> — 26 lines, 546 B, ~137 tok → 2 interacting lines</summary>
+
+| Strategy | Bytes | Lines | Tokens | Runs | Cache | Unresolved | Elapsed |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `ddmin/lines` | 34 (93.8%) | 2 (92.3%) | 9 (93.4%) | 30 | 19 | 0 | 1.880s |
+| **`probdd/lines`** | **34 (93.8%)** | **2 (92.3%)** | **9 (93.4%)** | **15** | 1 | **0** | **0.948s** |
+
+</details>
 
 ## Tests
 
-```powershell
-.venv\Scripts\pytest.exe -v
+```bash
+pytest -v
 ```
 
-Currently **75 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`, `hdd_html`, `python_ast`, format adapters (`yaml`, `toml`, `csv`/`tsv`, `xml`/`svg`), `Oracle`, `runner`, `cli`, and `server`.
+Currently **81 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`, `hdd_html`, `python_ast`, format adapters (`yaml`, `toml`, `csv`/`tsv`, `xml`/`svg`), `Oracle`, `history`, `runner`, `cli`, and `server`.
 
 ## Repository Layout
 
@@ -145,6 +291,7 @@ Currently **75 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`,
 │       ├── models.py               # Outcome enum, ShrinkStats, ShrinkResult
 │       ├── oracle.py               # Subprocess runner, timeout guard, regex/substring matcher, SHA-256 cache
 │       ├── token_stats.py          # Byte, line, and token counting (tiktoken + heuristic fallback)
+│       ├── history.py              # Privacy-safe local token-savings ledger (4 chars/token)
 │       ├── runner.py               # Safe shared orchestration, traceback pinning, progressive fallback
 │       ├── algorithms/
 │       │   ├── __init__.py         # EXTENSION_STRATEGIES and detect_strategy()
@@ -154,10 +301,10 @@ Currently **75 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`,
 │       │   ├── hdd_html.py         # DOM/HTML HDD with hoisting and attribute pruning
 │       │   ├── python_ast.py       # Python AST/block-level reducer (W_ProbDD inner)
 │       │   └── formats.py          # YAML, TOML, CSV/TSV, and XML/SVG adapters
-│       ├── cli.py                  # Typer CLI entry point (`bug-bonsai`)
-│       └── server.py               # FastMCP server exposing `prune_repro`
+│       ├── cli.py                  # Typer CLI entry point (`bug-bonsai`, `--stats`, `--reset-stats`)
+│       └── server.py               # FastMCP server exposing `prune_repro` and `token_savings`
 ├── benchmarks/
 │   ├── fixtures/                   # server_log.txt, workflow.txt, page.html, webhook.json, buggy_script.py
 │   └── run_bench.py                # Generalized runner & algorithm comparison tool
-└── tests/                          # 75 pytest tests
+└── tests/                          # 81 pytest tests
 ```

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import typer
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
+from bug_bonsai.history import reset_history, summarize_history
 from bug_bonsai.models import ShrinkResult
 from bug_bonsai.runner import DEFAULT_MAX_RETURN_CHARS, shrink_file
 
@@ -73,14 +74,82 @@ def _render_rich(console: Console, result: ShrinkResult, payload: dict[str, obje
         console.print(f"[bold red]Stopped early:[/bold red] {result.stop_reason}")
 
 
+def _render_stats_rich(console: Console, summary: dict[str, Any]) -> None:
+    window = (
+        f"last {summary['since_days']} days"
+        if summary.get("since_days") is not None
+        else "all time"
+    )
+    console.rule(f"[bold cyan]bug-bonsai Token Savings ({window})[/bold cyan]")
+
+    if summary["total_runs"] == 0:
+        console.print("No shrinking runs recorded yet.")
+        console.print(f"[dim]Ledger: {summary['history_path']}[/dim]")
+        if not summary.get("tracking_enabled", True):
+            console.print("[yellow]Tracking is currently disabled (BUG_BONSAI_NO_STATS).[/yellow]")
+        return
+
+    table = Table(show_header=True, header_style="bold magenta", title="Cumulative Savings")
+    table.add_column("Metric")
+    table.add_column("Original", justify="right")
+    table.add_column("Minimized", justify="right")
+    table.add_column("Saved", justify="right")
+    table.add_row(
+        "Est. Tokens",
+        f"{summary['total_original_tokens']:,}",
+        f"{summary['total_minimized_tokens']:,}",
+        f"{summary['total_tokens_saved']:,} ({summary['avg_token_reduction_pct']:.2f}%)",
+    )
+    table.add_row(
+        "Bytes",
+        f"{summary['total_original_bytes']:,}",
+        f"{summary['total_minimized_bytes']:,}",
+        f"{summary['total_bytes_saved']:,}",
+    )
+    table.add_row(
+        "Lines",
+        f"{summary['total_original_lines']:,}",
+        f"{summary['total_minimized_lines']:,}",
+        f"{summary['total_lines_saved']:,}",
+    )
+    console.print(table)
+    console.print(f"[bold]Total runs:[/bold] {summary['total_runs']}")
+
+    by_strategy = summary.get("by_strategy") or {}
+    if by_strategy:
+        strat_table = Table(show_header=True, header_style="bold cyan", title="By Strategy")
+        strat_table.add_column("Strategy")
+        strat_table.add_column("Runs", justify="right")
+        strat_table.add_column("Est. Tokens Saved", justify="right")
+        strat_table.add_column("Bytes Saved", justify="right")
+        for strat_name, bucket in by_strategy.items():
+            strat_table.add_row(
+                strat_name,
+                str(bucket["runs"]),
+                f"{bucket['tokens_saved']:,}",
+                f"{bucket['bytes_saved']:,}",
+            )
+        console.print(strat_table)
+
+    by_source = summary.get("by_source") or {}
+    if by_source:
+        src_parts = [f"{k}: {v['runs']} runs ({v['tokens_saved']:,} tok)" for k, v in by_source.items()]
+        console.print(f"[bold]By source:[/bold] {'   '.join(src_parts)}")
+
+    console.print(f"[dim]Estimate basis: {summary['token_estimate_basis']}[/dim]")
+    console.print(f"[dim]Ledger: {summary['history_path']}[/dim]")
+    if not summary.get("tracking_enabled", True):
+        console.print("[yellow]Tracking is currently disabled (BUG_BONSAI_NO_STATS).[/yellow]")
+
+
 @app.command()
 def shrink(
-    input_path: Path = typer.Argument(
-        ...,
+    input_path: Optional[Path] = typer.Argument(
+        None,
         help="Path to the failing input file (read-only; never modified).",
     ),
-    command: str = typer.Argument(
-        ...,
+    command: Optional[str] = typer.Argument(
+        None,
         help="Command that reproduces the failure. Use {input} for a temp file path, or omit for stdin.",
     ),
     signature: Optional[str] = typer.Option(
@@ -138,9 +207,49 @@ def shrink(
         "--json",
         help="Emit JSON output instead of Rich panels.",
     ),
+    show_stats: bool = typer.Option(
+        False,
+        "--stats",
+        help="Show cumulative estimated tokens saved across runs (4 chars/token) and exit.",
+    ),
+    since_days: Optional[int] = typer.Option(
+        None,
+        "--since-days",
+        min=0,
+        help="Limit --stats output to runs from the last N days.",
+    ),
+    do_reset_stats: bool = typer.Option(
+        False,
+        "--reset-stats",
+        help="Clear the local token-savings history ledger and exit.",
+    ),
 ) -> None:
     """Shrink a failing input file to a minimal reproducer without modifying the original."""
     console = Console()
+
+    if do_reset_stats:
+        removed = reset_history()
+        if as_json:
+            typer.echo(json.dumps({"reset": True, "removed": removed}, indent=2))
+        elif removed:
+            console.print("[green]Cleared bug-bonsai token-savings history.[/green]")
+        else:
+            console.print("No token-savings history file found; nothing to clear.")
+        return
+
+    if show_stats:
+        summary = summarize_history(since_days=since_days)
+        if as_json:
+            typer.echo(json.dumps(summary, ensure_ascii=False, indent=2))
+        else:
+            _render_stats_rich(console, summary)
+        return
+
+    if input_path is None or command is None:
+        console.print("[red]Missing required arguments:[/red] INPUT_PATH and COMMAND.")
+        console.print("Run [bold]bug-bonsai --help[/bold] for usage, or [bold]bug-bonsai --stats[/bold] for token savings.")
+        raise typer.Exit(code=2)
+
     result, payload = shrink_file(
         input_path,
         command,
@@ -152,6 +261,7 @@ def shrink(
         max_runs=max_runs,
         cwd=cwd,
         max_return_chars=max_return_chars,
+        source="cli",
     )
 
     if output is not None and result is not None:

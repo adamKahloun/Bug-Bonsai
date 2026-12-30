@@ -23,6 +23,7 @@ from bug_bonsai.algorithms.hdd_html import shrink_html
 from bug_bonsai.algorithms.hdd_json import shrink_json
 from bug_bonsai.algorithms.probdd import shrink_text_probdd
 from bug_bonsai.algorithms.python_ast import shrink_python
+from bug_bonsai.history import record_run
 from bug_bonsai.models import Outcome, ShrinkResult
 from bug_bonsai.oracle import Oracle
 
@@ -208,6 +209,7 @@ def shrink_file(
     max_runs: int | None = 200,
     cwd: str | Path | None = None,
     max_return_chars: int = DEFAULT_MAX_RETURN_CHARS,
+    source: str = "cli",
 ) -> tuple[ShrinkResult | None, dict[str, Any]]:
     """Run shrinking safely on ``input_path`` and return ``(result_or_none, payload)``.
 
@@ -327,6 +329,7 @@ def shrink_file(
         metadata["code_file_warning"] = CODE_FILE_WARNING
 
     result.metadata.update(metadata)
+    record_run(result, input_path=path, source=source)
     payload = result.to_dict()
     payload["status"] = "stopped_early" if result.stopped_early else "ok"
     payload = _apply_progressive_fallback(
