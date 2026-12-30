@@ -23,6 +23,7 @@ from bug_bonsai.algorithms.hdd_html import shrink_html
 from bug_bonsai.algorithms.hdd_json import shrink_json
 from bug_bonsai.algorithms.probdd import shrink_text_probdd
 from bug_bonsai.algorithms.python_ast import shrink_python
+from bug_bonsai.algorithms.tree_sitter_ast import shrink_tree_sitter
 from bug_bonsai.history import record_run
 from bug_bonsai.models import Outcome, ShrinkResult
 from bug_bonsai.oracle import Oracle
@@ -33,7 +34,7 @@ DEFAULT_FALLBACK_STRATEGY: tuple[str, str] = ("probdd", "lines")
 # Code-level shrinking strategies whose output is executable source code.
 # Add any future code reducers (e.g. tree-sitter JS/TS/Go/Rust) here so they
 # automatically inherit traceback pinning and the semantic-drift warning.
-CODE_STRATEGIES: frozenset[str] = frozenset({"python_ast"})
+CODE_STRATEGIES: frozenset[str] = frozenset({"python_ast", "tree_sitter"})
 
 CODE_FILE_WARNING = (
     "Code-level shrinking may delete guards, validation, or setup that previously "
@@ -54,6 +55,7 @@ STRATEGIES: dict[str, RunnerFn] = {
     "hdd_html": lambda content, oracle, mode: shrink_html(content, oracle, mode=mode),
     "hdd_xml": lambda content, oracle, mode: shrink_xml(content, oracle, mode=mode),
     "python_ast": lambda content, oracle, mode: shrink_python(content, oracle, mode=mode),
+    "tree_sitter": lambda content, oracle, mode: shrink_tree_sitter(content, oracle, mode=mode),
 }
 
 _ERROR_LINE_RE = re.compile(
@@ -189,7 +191,12 @@ def _resolve_strategy(
 ) -> tuple[str, str]:
     detected_strategy, detected_mode = detect_strategy(input_path)
     chosen_strategy = detected_strategy if algorithm == "auto" else algorithm
-    chosen_mode = detected_mode if mode == "auto" else mode
+    if mode != "auto":
+        chosen_mode = mode
+    elif algorithm in {"ddmin", "probdd"} and detected_mode not in {"lines", "chars"}:
+        chosen_mode = "lines"
+    else:
+        chosen_mode = detected_mode
     if chosen_strategy not in STRATEGIES:
         raise ValueError(
             f"Unknown algorithm {chosen_strategy!r}. Available: {', '.join(sorted(STRATEGIES))}."

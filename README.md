@@ -37,10 +37,11 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-*(Optional)* Install `tiktoken` for exact token counts instead of the built-in `ceil(len / 4)` heuristic:
+*(Optional)* Install `tiktoken` for exact token counts, or `treesitter` for syntax-preserving AST shrinking across 15+ additional languages (JS/TS, Lua/Luau, Go, Rust, C/C++, Java, C#, Ruby, PHP, Bash, SQL, Kotlin, Swift):
 
 ```bash
 pip install -e ".[tokens,dev]"
+pip install -e ".[treesitter,dev]"
 ```
 
 > YAML and TOML parsing are included by default via `pyyaml` and `tomli; python_version < '3.11'`.
@@ -52,7 +53,7 @@ bug-bonsai --help
 pytest -v
 ```
 
-You should see the CLI help output and all **83 tests** passing.
+You should see the CLI help output and all **91 tests** passing.
 
 ## Usage
 
@@ -131,8 +132,8 @@ bug-bonsai server.log "python check_log.py" -o repro.log
 | :--- | :---: | :--- | :--- |
 | `--signature` | `-s` | *(auto)* | Substring (or regex with `--regex`) matching the exact failure. Auto-extracted from the initial failure if omitted. |
 | `--regex` | | `false` | Interpret `--signature` as a regular expression (`MULTILINE \| DOTALL`). |
-| `--algo` | `-a` | `auto` | Algorithm: `auto` (by extension), `ddmin`, `probdd`, `hdd_json`, `hdd_yaml`, `hdd_toml`, `hdd_csv`, `hdd_html`, `hdd_xml`, `python_ast`. |
-| `--mode` | `-m` | `auto` | Chunking mode override: `auto`, `lines`, `chars`, `json`, `yaml`, `toml`, `csv`, `tsv`, `html`, `xml`, `ast`. |
+| `--algo` | `-a` | `auto` | Algorithm: `auto` (by extension), `ddmin`, `probdd`, `hdd_json`, `hdd_yaml`, `hdd_toml`, `hdd_csv`, `hdd_html`, `hdd_xml`, `python_ast`, `tree_sitter`. Passing `ddmin`/`probdd` with `--mode auto` defaults to `lines`. |
+| `--mode` | `-m` | `auto` | Chunking mode override: `auto`, `lines`, `chars`, `json`, `yaml`, `toml`, `csv`, `tsv`, `html`, `xml`, `ast`, or a Tree-sitter language name (e.g., `luau`, `javascript`, `sql`). |
 | `--timeout` | `-t` | `10.0` | Per-run subprocess timeout in seconds (kills the full process tree on timeout). |
 | `--max-runs` | | `200` | Maximum uncached subprocess oracle calls before stopping early. |
 | `--cwd` | | *(current)* | Working directory for running `<command>`. |
@@ -166,14 +167,15 @@ Environment variables:
 
 | Extensions | Strategy / Mode | Notes |
 | :--- | :--- | :--- |
-| `.json`, `.ipynb`, `.har` | `hdd_json` / `json` | Tree HDD with `W_ProbDD` inner minimizer |
+| `.json`, `.ipynb`, `.har` | `hdd_json` / `json` | Tree HDD with `W_ProbDD` inner minimizer; strips non-JSON preambles (e.g., MCP `Note:` headers) if the JSON alone still fails |
 | `.yaml`, `.yml` | `hdd_yaml` / `yaml` | Parses with PyYAML and reuses `hdd_json` |
 | `.toml` | `hdd_toml` / `toml` | Parses with `tomllib`/`tomli`, validates serialized TOML |
 | `.csv`, `.tsv` | `hdd_csv` / `csv` or `tsv` | Shrinks data rows (preserving header), optional row 0, then columns |
-| `.html`, `.htm` | `hdd_html` / `html` | Stdlib `html.parser` DOM HDD, hoisting (skips raw-text tags), attr pruning |
-| `.xml`, `.svg` | `hdd_xml` / `xml` | Stdlib `ElementTree` HDD, hoisting, attr pruning, default namespace preservation |
+| `.html`, `.htm` | `hdd_html` / `html` | Stdlib `html.parser` DOM HDD (prune → recurse → hoist → attrs; skips raw-text tags) |
+| `.xml`, `.svg` | `hdd_xml` / `xml` | Stdlib `ElementTree` HDD (prune → recurse → hoist → attrs), default namespace preservation |
 | `.py`, `.pyi` | `python_ast` / `ast` | Stdlib `ast` block/handler shrinking with `W_ProbDD`, syntax-validated every step |
-| Everything else (`.log`, `.txt`, `.sql`, etc.) | `ddmin` / `lines` | Classic flat `ddmin` (or `--algo probdd` for weighted `W_ProbDD`) |
+| `.js`, `.jsx`, `.ts`, `.tsx`, `.lua`, `.luau`, `.go`, `.rs`, `.c`, `.cpp`, `.java`, `.cs`, `.rb`, `.php`, `.sh`, `.sql`, `.kt`, `.swift` | `tree_sitter` / `<lang>` | Optional (`pip install -e ".[treesitter]"`). Generic syntax-checked CST HDD + `W_ProbDD` (includes SQL CTE/projection hints); falls back to `probdd/lines` if unavailable |
+| Everything else (`.log`, `.txt`, etc.) | `ddmin` / `lines` | Classic flat `ddmin` (or `--algo probdd` for weighted `W_ProbDD`) |
 
 If a specialized parser fails (e.g., malformed JSON or Python `SyntaxError`), `runner.py` automatically falls back to `probdd/lines` and records `metadata.fallback_reason`.
 
@@ -183,7 +185,7 @@ If a specialized parser fails (e.g., malformed JSON or Python `SyntaxError`), `r
 - **No stray files in your repo:** Oversized fallback outputs are written only under `<OS temp>/bug_bonsai/`. Explicit writes happen only with `--output`, which refuses to overwrite `input_path`.
 - **Progressive fallback (never blocks debugging):** If shrinking stops early (`MaxRunsExceeded`), reduces `<10%` of tokens, or exceeds `max_return_chars`, the response includes the error output/tail (or a temp file path) so work can continue immediately.
 - **Traceback pinning for Python:** When `signature` is omitted on a Python traceback, `extract_signature_spec()` pins both the **deepest frame's function name** and the **exception line** (using `(?=\s|$)` so `<module>` works and shifting line numbers don't break matching).
-- **Code-file warning (`CODE_STRATEGIES`):** Executable code strategies (`python_ast`, and any future code reducers added to `CODE_STRATEGIES`) emit `metadata.code_file_warning` reminding callers that deleting guards/setup can cause the same error on another path.
+- **Code-file warning (`CODE_STRATEGIES`):** Executable code strategies (`python_ast`, `tree_sitter`, and any future code reducers added to `CODE_STRATEGIES`) emit `metadata.code_file_warning` reminding callers that deleting guards/setup can cause the same error on another path.
 
 ## Benchmarks
 
@@ -264,6 +266,22 @@ Measured on **Windows, Python 3.10.11, `max_runs=200`** using the best strategy 
 
 </details>
 
+### Multi-Language & Real-World Validation
+
+Measured on **Windows, Python 3.10.11** (including live Roblox Studio MCP exports and optional `bug-bonsai[treesitter]` grammars, all outputs syntax-valid):
+
+| Input | Strategy / Mode | Bytes (Before → After) | Reduction | Runs | Time |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| Truncated MCP JSON (`Note:` header) | `hdd_json/json` | 22,317 → **30** | **99.9%** | 35 | 2.44s |
+| Roblox hierarchy XML (74 scripts) | `hdd_xml/xml` | 15,892 → **67** | **99.6%** | 30 | 2.52s |
+| Roblox `DefinitionValidator.luau` | `tree_sitter/luau` | 2,329 → **213** | **90.8%** | 17 | 1.21s |
+| Multi-CTE `analytics.sql` | `tree_sitter/sql` | 568 → **53** | **90.7%** | 7 | — |
+| `damage.rs` (Rust) | `tree_sitter/rust` | 393 → **90** | **77.1%** | 23 | 2.51s |
+| `match.go` (Go) | `tree_sitter/go` | 338 → **80** | **76.3%** | 23 | 2.66s |
+| `fighters.ts` (TypeScript) | `tree_sitter/typescript` | 709 → **220** | **69.0%** | 21 | 2.85s |
+| `billing_bug.js` *(real Node.js)* | `tree_sitter/javascript` | 806 → **392** | **51.4%** | 140 | 9.43s |
+| `arena.c` (C) | `tree_sitter/c` | 361 → **189** | **47.6%** | 18 | 2.18s |
+
 ## Algorithms & Research
 
 `bug-bonsai` combines classic and modern deterministic delta-debugging algorithms from software engineering research (with zero LLM calls during shrinking):
@@ -284,11 +302,12 @@ Measured on **Windows, Python 3.10.11, `max_runs=200`** using the best strategy 
 pytest -v
 ```
 
-Currently **83 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`, `hdd_html`, `python_ast`, format adapters (`yaml`, `toml`, `csv`/`tsv`, `xml`/`svg`), `Oracle`, `history`, `runner`, `cli`, and `server`.
+Currently **91 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`, `hdd_html`, `python_ast`, `tree_sitter`, format adapters (`yaml`, `toml`, `csv`/`tsv`, `xml`/`svg`), `Oracle`, `history`, `runner`, `cli`, and `server`.
 
 ## Repository Layout
 
 ```text
+├── LICENSE                         # MIT License
 ├── pyproject.toml
 ├── README.md
 ├── src/
@@ -306,11 +325,12 @@ Currently **83 unit tests** covering `ddmin`, `probdd` / `W_ProbDD`, `hdd_json`,
 │       │   ├── hdd_json.py         # Hierarchical Delta Debugging for JSON (W_ProbDD inner)
 │       │   ├── hdd_html.py         # DOM/HTML HDD with hoisting and attribute pruning
 │       │   ├── python_ast.py       # Python AST/block-level reducer (W_ProbDD inner)
+│       │   ├── tree_sitter_ast.py  # Optional multi-language Tree-sitter reducer (15+ langs)
 │       │   └── formats.py          # YAML, TOML, CSV/TSV, and XML/SVG adapters
 │       ├── cli.py                  # Typer CLI entry point (`bug-bonsai`, `--stats`, `--reset-stats`)
 │       └── server.py               # FastMCP server exposing `prune_repro` and `token_savings`
 ├── benchmarks/
 │   ├── fixtures/                   # server_log.txt, workflow.txt, page.html, webhook.json, buggy_script.py
 │   └── run_bench.py                # Generalized runner & algorithm comparison tool
-└── tests/                          # 83 pytest tests
+└── tests/                          # 91 pytest tests
 ```

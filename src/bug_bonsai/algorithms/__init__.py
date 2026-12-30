@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from bug_bonsai.algorithms.tree_sitter_ast import TS_EXTENSION_LANGUAGES
+
 __all__ = [
     "ddmin",
     "formats",
@@ -11,6 +13,7 @@ __all__ = [
     "hdd_json",
     "probdd",
     "python_ast",
+    "tree_sitter_ast",
     "EXTENSION_STRATEGIES",
     "detect_strategy",
 ]
@@ -31,6 +34,7 @@ EXTENSION_STRATEGIES: dict[str, tuple[str, str]] = {
     ".svg": ("hdd_xml", "xml"),
     ".py": ("python_ast", "ast"),
     ".pyi": ("python_ast", "ast"),
+    **{ext: ("tree_sitter", lang) for ext, lang in TS_EXTENSION_LANGUAGES.items()},
 }
 
 DEFAULT_STRATEGY: tuple[str, str] = ("ddmin", "lines")

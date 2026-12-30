@@ -20,6 +20,10 @@ dependencies = [
 tokens = [
     "tiktoken",
 ]
+treesitter = [
+    "tree-sitter",
+    "tree-sitter-language-pack",
+]
 dev = [
     "pytest",
 ]

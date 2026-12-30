@@ -36,7 +36,8 @@ def prune_repro(
     function name and exception line to prevent drifting onto unrelated errors).
     If ``algorithm``/``mode`` are ``"auto"``, the best reducer is selected from
     the file extension (JSON/IPYNB/HAR, YAML, TOML, CSV/TSV, HTML, XML/SVG,
-    Python AST, or ProbDD/ddmin lines).
+    Python AST, optional Tree-sitter AST for JS/TS/Lua/Luau/Go/Rust/C/C++/SQL,
+    or ProbDD/ddmin lines).
 
     For executable code strategies (e.g. ``python_ast``), ``metadata`` includes
     ``code_file_warning`` reminding callers to verify the root cause against the

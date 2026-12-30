@@ -167,7 +167,7 @@ def shrink(
         "auto",
         "--algo",
         "-a",
-        help="Shrinking algorithm: auto (by extension), ddmin, probdd, hdd_json, hdd_yaml, hdd_toml, hdd_csv, hdd_html, hdd_xml, python_ast.",
+        help="Shrinking algorithm: auto (by extension), ddmin, probdd, hdd_json, hdd_yaml, hdd_toml, hdd_csv, hdd_html, hdd_xml, python_ast, tree_sitter.",
     ),
     mode: str = typer.Option(
         "auto",
